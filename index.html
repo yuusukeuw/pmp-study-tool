@@ -441,7 +441,7 @@ let history=[];
 try{const raw=localStorage.getItem(KEY);if(raw){const rows=JSON.parse(raw);if(!Array.isArray(rows))throw Error();history=rows.filter(r=>r&&byId.has(r.q)&&['ok','ng','timeout'].includes(r.status)&&/^\d{4}-\d{2}-\d{2}$/.test(r.day)&&Array.isArray(r.selected)&&Number.isFinite(r.ms)&&Number.isFinite(r.at))}if(!raw){localStorage.setItem(KEY,'[]')}}catch{warn('履歴を読み込めないか、ブラウザーの保存が無効です。保存できない場合、今回の履歴はページを閉じると消えます。')}
 
 /* ===== GitHub同期 =====
-   保存先: リポジトリ内の JSON ファイル（既定 data/pmp-study-record.json）。形式は手動バックアップ(version 4)と同一。
+   保存先: リポジトリ内の JSON ファイル（既定 data/pmp-study-record.json）。形式は手動バックアップ(version 5)と同一。
    認証: ユーザーが自分のブラウザーに入力した Fine-grained PAT（Contents: Read and write / 対象リポジトリのみ）。
          トークンは localStorage にのみ保存し、HTMLやGitHubには決して書き出さない。 */
 const GHK='pmp.study.github.v1';
@@ -474,11 +474,22 @@ async function ghRepoOk(){try{await ghFetch(`https://api.github.com/repos/${enco
 async function ghPut(payload,sha,msg){const body={message:msg,content:b64e(JSON.stringify(payload,null,2))};if(sha)body.sha=sha;if(gh.branch)body.branch=gh.branch;
  const r=await ghFetch(ghUrl(),{method:'PUT',headers:{...ghHdr(false),'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();return j.content&&j.content.sha}
 // 保存用ペイロード（手動バックアップと同一形式）
-function makePayload(){const stats={};for(const [id,o] of qStats())stats[id]={n:o.n,k:o.k,ng:o.ng,timeout:o.to,wrong:o.wrong,streak:o.streak,lastAt:o.lastAt,lastStatus:o.lastStatus};return {format:'pmp-study-backup',version:4,exportedAt:new Date().toISOString(),history,stats,pref,bookmarks:[...bookmarks]}}
+function makePayload(){const stats={};for(const [id,o] of qStats())stats[id]={n:o.n,k:o.k,ng:o.ng,timeout:o.to,wrong:o.wrong,streak:o.streak,lastAt:o.lastAt,lastStatus:o.lastStatus};return {format:'pmp-study-backup',version:5,exportedAt:new Date().toISOString(),history,stats,pref:prefNoQuota(pref),quotaDate:validYmd(pref.quotaDate)?pref.quotaDate:'',quotaDateAt:Number(pref.quotaDateAt)||0,bookmarks:[...bookmarks]}}
 // 検証（取り込み用）
 const okRec=r=>r&&byId.has(r.q)&&['ok','ng','timeout'].includes(r.status)&&/^\d{4}-\d{2}-\d{2}$/.test(r.day)&&Array.isArray(r.selected)&&Number.isFinite(r.ms)&&Number.isFinite(r.at);
 const recKey=r=>r.q+'|'+r.at;
 function mergeHist(a,b){const m=new Map();for(const r of a)m.set(recKey(r),r);for(const r of b)if(!m.has(recKey(r)))m.set(recKey(r),r);return [...m.values()].sort((x,y)=>x.at-y.at)}
+// ---- 「全問題を解き終える日」(pref.quotaDate) のバックアップ入出力 ----
+// JSONには quotaDate（YYYY-MM-DD。未設定は ''）と quotaDateAt（最後に変更した時刻 ms）を書く。version 4 以前のファイルは pref.quotaDate から読む。
+const prefNoQuota=o=>{const {quotaDate:_a,quotaDateAt:_b,...r}=o||{};return r};
+function quotaFrom(d){if(!d||typeof d!=='object')return null;const has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k),src=has(d,'quotaDate')?d:(d.pref&&typeof d.pref==='object'?d.pref:null);if(!src||!has(src,'quotaDate'))return null;const v=src.quotaDate;if(v!==''&&!validYmd(v))return null;return {date:v,at:Number.isFinite(src.quotaDateAt)?src.quotaDateAt:0}}
+const quotaLocal=()=>validYmd(pref.quotaDate)?pref.quotaDate:'';
+// 変更時刻が新しい方を採用。時刻が同じ・不明のときは、ローカルが未設定の場合だけ読み込んだ値を採用。ローカルを書き換えたら true
+function quotaMerge(d){const q=quotaFrom(d);if(!q)return false;const lat=Number(pref.quotaDateAt)||0,ld=quotaLocal();
+ if(q.date===ld){if(q.at>lat){pref.quotaDateAt=q.at;try{savePref()}catch{}}return false}
+ if(q.at>lat||(!ld&&q.at>=lat)){pref.quotaDate=q.date;pref.quotaDateAt=q.at;try{savePref()}catch{}return true}return false}
+// 読み込んだ内容とローカルの日付が違う（＝ローカルの方が新しい）ならGitHubへ書き戻す
+const quotaDiff=d=>{const q=quotaFrom(d);return q?q.date!==quotaLocal():quotaLocal()!==''};
 function persistLocal(){try{localStorage.setItem(KEY,JSON.stringify(history));localStorage.setItem(BOOK,JSON.stringify([...bookmarks]))}catch{}}
 function setGh(state,msg){ghSt.state=state;ghSt.msg=msg||'';if(state==='ok')ghSt.at=Date.now();ghPaint()}
 let ghPaint=()=>{};
@@ -489,7 +500,7 @@ async function ghPush(force){if(!ghOn())return false;if(ghSt.busy){ghSt.pending=
  try{for(let i=0;i<4;i++){
    let remote=null;if(!force||!ghSt.sha||i>0)remote=await ghGet();
    let sha=remote?remote.sha:ghSt.sha;
-   if(remote&&!force&&remote.data&&Array.isArray(remote.data.history)){history=mergeHist(history,remote.data.history.filter(okRec));if(Array.isArray(remote.data.bookmarks))for(const id of remote.data.bookmarks)if(typeof id==='string'&&byId.has(id)&&!ghRemoved.has(id))bookmarks.add(id);persistLocal();refreshNav()}
+   if(remote&&!force&&remote.data&&Array.isArray(remote.data.history)){history=mergeHist(history,remote.data.history.filter(okRec));if(Array.isArray(remote.data.bookmarks))for(const id of remote.data.bookmarks)if(typeof id==='string'&&byId.has(id)&&!ghRemoved.has(id))bookmarks.add(id);if(quotaMerge(remote.data))quotaRefresh();persistLocal();refreshNav()}
    try{ghSt.sha=await ghPut(makePayload(),sha,`PMP学習記録を更新（履歴${history.length}件）`);ghSt.dirty=false;ghRemoved.clear();ghSt.lastErr='';setGh('ok','GitHubに保存しました');return true}
    catch(e){if(e.kind==='conflict'&&i<3){force=false;ghSt.sha=null;continue}throw e}}
   throw new GhErr('conflict','競合が解消できませんでした。時間をおいて再試行してください。')}
@@ -498,16 +509,17 @@ async function ghPush(force){if(!ghOn())return false;if(ghSt.busy){ghSt.pending=
 // ---- 読み込み（起動時・手動）：GitHubの内容を取り込んでマージ ----
 async function ghPull(manual){if(!ghOn())return {ok:false};setGh('busy','GitHubから読み込み中…');
  try{const remote=await ghGet();
-  if(!remote){ghSt.sha=null;setGh('ok','GitHubにはまだデータがありません。最初の保存で作成されます。');if(history.length||bookmarks.size)await ghPush(true);return {ok:true,created:true}}
+  if(!remote){ghSt.sha=null;setGh('ok','GitHubにはまだデータがありません。最初の保存で作成されます。');if(history.length||bookmarks.size||quotaLocal())await ghPush(true);return {ok:true,created:true}}
   const d=remote.data;if(!d||d.format!=='pmp-study-backup'||!Array.isArray(d.history))throw new GhErr('format','GitHub上のファイルが学習記録の形式ではありません。');
   const before=history.length,beforeBm=bookmarks.size,rh=d.history.filter(okRec);history=mergeHist(history,rh);
   if(Array.isArray(d.bookmarks))for(const id of d.bookmarks)if(typeof id==='string'&&byId.has(id))bookmarks.add(id);
-  if(d.pref&&typeof d.pref==='object'&&!localStorage.getItem(PREF)){pref={...pref,...d.pref};try{savePref()}catch{}}
+  if(d.pref&&typeof d.pref==='object'&&!localStorage.getItem(PREF)){pref={...pref,...prefNoQuota(d.pref)};try{savePref()}catch{}}
+  const qChanged=quotaMerge(d);
   persistLocal();ghSt.sha=remote.sha;refreshNav();
   const added=history.length-before,addedBm=bookmarks.size-beforeBm;
   // ローカルにGitHubに無い記録があれば書き戻す
-  const localOnly=history.length>rh.length||[...bookmarks].some(id=>!(d.bookmarks||[]).includes(id));
-  setGh('ok',`GitHubから読み込みました（履歴＋${added}件${addedBm?`、ブックマーク＋${addedBm}`:''}）`);
+  const localOnly=history.length>rh.length||[...bookmarks].some(id=>!(d.bookmarks||[]).includes(id))||quotaDiff(d);
+  setGh('ok',`GitHubから読み込みました（履歴＋${added}件${addedBm?`、ブックマーク＋${addedBm}`:''}${qChanged?'、解き終える日を更新':''}）`);
   if(localOnly)await ghPush(false);
   return {ok:true,added,addedBm}}
  catch(e){ghSt.lastErr=e.message;setGh(e.kind==='net'?'offline':'err',e.message);return {ok:false,err:e}}}
@@ -571,7 +583,7 @@ function quotaBox(p){const box=add(p,'section',undefined,'quota');add(box,'h3','
   const ok=I.doneToday>=I.quota,line=add(out,'p',undefined,'quota-line quota-today');add(line,'span',`今日：${I.doneToday} / ${I.quota}問`,'quota-count');add(line,'strong',ok?'ノルマ達成':`あと${I.quota-I.doneToday}問`,'quota-badge '+(ok?'ok':'todo'));
   const bar=add(out,'div',undefined,'quota-bar'),fill=add(bar,'div',undefined,ok?'ok':'');fill.style.width=Math.min(100,Math.round(I.doneToday/I.quota*100))+'%';bar.setAttribute('role','progressbar');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(I.quota));bar.setAttribute('aria-valuenow',String(Math.min(I.doneToday,I.quota)));bar.setAttribute('aria-label','今日のノルマの進み具合');
   add(out,'p','※今日はじめて回答した問題の数で数えます（解き直しは含みません）。','muted quota-msg')}
- di.setAttribute('aria-label','全問題を解き終える日');di.addEventListener('change',()=>{pref.quotaDate=validYmd(di.value)?di.value:'';try{savePref()}catch{warn('日付を保存できませんでした。')}ghQueue();paint()});paint();quotaRefresh=paint}
+ di.setAttribute('aria-label','全問題を解き終える日');di.addEventListener('change',()=>{pref.quotaDate=validYmd(di.value)?di.value:'';pref.quotaDateAt=Date.now();try{savePref()}catch{warn('日付を保存できませんでした。')}ghQueue();paint()});paint();quotaRefresh=()=>{const v=quotaLocal();if(di.value!==v)di.value=v;paint()}}
 function home(){session=null;route('home');const p=card();p.classList.add('home-card');quotaBox(p);add(p,'h2','問題演習を始める');const intro=add(p,'p','','muted'),f=add(p,'form'),fields=add(f,'div',undefined,'fields');
  function field(text,tag){const lab=add(fields,'label',text);return [lab,add(lab,tag)]}
  const [,m]=field('モード','select');for(const [v,t] of [['study','学習モード'],['review','復習モード'],['exam','模擬試験モード']])m.add(new Option(t,v));m.value=mode;
@@ -589,7 +601,7 @@ function home(){session=null;route('home');const p=card();p.classList.add('home-
  m.addEventListener('change',()=>{mode=m.value;refresh()});set.addEventListener('change',()=>{lastSet=set.value;refresh()});count.addEventListener('input',()=>{if(m.value!=='exam'&&+count.value>0)lastCount=Math.round(+count.value)});refresh();
  f.addEventListener('submit',e=>{e.preventDefault();if(!f.reportValidity())return;mode=m.value;lastSet=set.value;const a=pool().slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
   if(mode==='exam'){lastExamMin=+exT.value;begin(a.slice(0,Math.min(EXAM_Q,a.length)),lastExamMin*60,null,'exam')}else{lastLimit=+time.value;lastCount=Math.round(+count.value);begin(a.slice(0,lastCount),lastLimit,null,mode)}})}
-function backupPage(){session=null;route('backup');const p=card();add(p,'h2','学習記録バックアップ');add(p,'p',`現在の記録：学習履歴 ${history.length}件 ｜ ブックマーク ${bookmarks.size}問`,'muted');const r=add(p,'div',undefined,'row');btn(r,'学習記録をバックアップ',backup,'primary');const lab=add(r,'label','復元：');const inp=add(lab,'input');inp.type='file';inp.accept='.json,application/json';inp.addEventListener('change',restoreBackup);add(p,'p','手動バックアップ（JSONファイル）。バックアップには、学習履歴（同じ問題を間違え続けた記録も1回ずつ）、問題別の集計（解いた回数・正解・間違い・連続で間違えた回数）、ブックマークが含まれます。集計やブックマークを含まない以前のバックアップファイルも復元できます（その場合、現在のブックマークは変更されません）。模擬試験の結果は学習履歴に保存されないため、バックアップにも含まれません。','muted');ghCard(p);focusTitle()}
+function backupPage(){session=null;route('backup');const p=card();add(p,'h2','学習記録バックアップ');add(p,'p',`現在の記録：学習履歴 ${history.length}件 ｜ ブックマーク ${bookmarks.size}問 ｜ 全問題を解き終える日 ${quotaLocal()?jp(quotaLocal()):'未設定'}`,'muted');const r=add(p,'div',undefined,'row');btn(r,'学習記録をバックアップ',backup,'primary');const lab=add(r,'label','復元：');const inp=add(lab,'input');inp.type='file';inp.accept='.json,application/json';inp.addEventListener('change',restoreBackup);add(p,'p','手動バックアップ（JSONファイル）。バックアップには、学習履歴（同じ問題を間違え続けた記録も1回ずつ）、問題別の集計（解いた回数・正解・間違い・連続で間違えた回数）、ブックマーク、トップページの「全問題を解き終える日」が含まれます。集計・ブックマーク・解き終える日を含まない以前のバックアップファイルも復元できます（その場合、現在のブックマークや解き終える日は変更されません）。模擬試験の結果は学習履歴に保存されないため、バックアップにも含まれません。','muted');ghCard(p);focusTitle()}
 
 function ghCard(p){const c=add(p,'section',undefined,'gh-sec');add(c,'h2','GitHub同期');
  const st=add(c,'p','','gh-status'),stIc=add(st,'span','','gh-dot'),stTx=add(st,'span','','gh-stx');st.setAttribute('role','status');
@@ -615,8 +627,8 @@ function ghCard(p){const c=add(p,'section',undefined,'gh-sec');add(c,'h2','GitHu
  add(hb,'p','【重要】トークンはこの端末のブラウザー内にだけ保存され、HTMLやGitHubへは書き出されません。HTML／GitHubにトークンを書き込まないでください。共有端末では使用後に「連携を解除」してください。リポジトリが公開（Public）の場合、保存した学習記録は誰でも閲覧できます。非公開（Private）にするか、記録が見られても問題ないか確認してください。','gh-warn');
  add(hb,'p','ブックマークの解除は、他の端末へは自動では伝わりません（登録は合算されます）。履歴は追記のみで、消えることはありません。','muted')}
 function currentWeak(){const latest=new Map();for(const r of history){const old=latest.get(r.q);if(!old||r.at>old.at)latest.set(r.q,r)}return [...latest].filter(([,r])=>r.status!=='ok').map(([id])=>id)}
-async function backup(){const stats={};for(const [id,o] of qStats())stats[id]={n:o.n,k:o.k,ng:o.ng,timeout:o.to,wrong:o.wrong,streak:o.streak,lastAt:o.lastAt,lastStatus:o.lastStatus};const payload={format:'pmp-study-backup',version:4,exportedAt:new Date().toISOString(),history,stats,pref,bookmarks:[...bookmarks]},text=JSON.stringify(payload,null,2),name=`PMP学習記録_${dateKey()}.json`;let dl=null;try{dl=window.claude&&window.claude.use?await window.claude.use('downloads'):null}catch{dl=null}if(dl){try{await dl.save({filename:name,data:text});warn('バックアップを保存しました。',4000)}catch(e){if(!e||e.code!=='declined')warn('バックアップを保存できませんでした。ブラウザーで開き直してお試しください。')}return}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-async function restoreBackup(e){const file=e.target.files?.[0];if(!file)return;try{const z=JSON.parse(await file.text());if(z.format!=='pmp-study-backup'||!Array.isArray(z.history))throw Error();const valid=z.history.filter(r=>r&&byId.has(r.q)&&['ok','ng','timeout'].includes(r.status)&&/^\d{4}-\d{2}-\d{2}$/.test(r.day)&&Array.isArray(r.selected)&&Number.isFinite(r.ms)&&Number.isFinite(r.at));const hasBm=Array.isArray(z.bookmarks),bm=hasBm?[...new Set(z.bookmarks.filter(id=>typeof id==='string'&&byId.has(id)))]:null;const msg=hasBm?`バックアップの学習履歴${valid.length}件・ブックマーク${bm.length}問で、現在の学習履歴${history.length}件・ブックマーク${bookmarks.size}問を置き換えます。よろしいですか？`:`バックアップの学習履歴${valid.length}件で現在の${history.length}件を置き換えます。このバックアップにはブックマークが含まれていないため、現在のブックマーク（${bookmarks.size}問）は変更しません。よろしいですか？`;if(!(await askConfirm(ghOn()?msg+'\n\nGitHub連携が有効なため、GitHub上のデータもこの内容で置き換えます。':msg)))return;history=valid;if(z.pref&&typeof z.pref==='object')pref={...pref,...z.pref};if(hasBm)bookmarks=new Set(bm);localStorage.setItem(KEY,JSON.stringify(history));savePref();if(hasBm)localStorage.setItem(BOOK,JSON.stringify([...bookmarks]));ghRemoved.clear();backupPage();warn('学習記録を復元しました。',4000);if(ghOn()){const ok=await ghPush(true);warn(ok?'学習記録を復元し、GitHubにも保存しました。':'学習記録を復元しました。GitHubへの保存に失敗しました（下の「GitHub同期」を確認してください）。',ok?5000:0)}}catch{warn('バックアップJSONを復元できませんでした。ファイル形式を確認してください。')}finally{e.target.value=''}}
+async function backup(){const payload=makePayload(),text=JSON.stringify(payload,null,2),name=`PMP学習記録_${dateKey()}.json`;let dl=null;try{dl=window.claude&&window.claude.use?await window.claude.use('downloads'):null}catch{dl=null}if(dl){try{await dl.save({filename:name,data:text});warn('バックアップを保存しました。',4000)}catch(e){if(!e||e.code!=='declined')warn('バックアップを保存できませんでした。ブラウザーで開き直してお試しください。')}return}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+async function restoreBackup(e){const file=e.target.files?.[0];if(!file)return;try{const z=JSON.parse(await file.text());if(z.format!=='pmp-study-backup'||!Array.isArray(z.history))throw Error();const valid=z.history.filter(r=>r&&byId.has(r.q)&&['ok','ng','timeout'].includes(r.status)&&/^\d{4}-\d{2}-\d{2}$/.test(r.day)&&Array.isArray(r.selected)&&Number.isFinite(r.ms)&&Number.isFinite(r.at));const q=quotaFrom(z),qn=q?`「全問題を解き終える日」も${q.date?jp(q.date):'未設定'}に置き換えます。`:'';const hasBm=Array.isArray(z.bookmarks),bm=hasBm?[...new Set(z.bookmarks.filter(id=>typeof id==='string'&&byId.has(id)))]:null;const msg=hasBm?`バックアップの学習履歴${valid.length}件・ブックマーク${bm.length}問で、現在の学習履歴${history.length}件・ブックマーク${bookmarks.size}問を置き換えます。${qn}よろしいですか？`:`バックアップの学習履歴${valid.length}件で現在の${history.length}件を置き換えます。このバックアップにはブックマークが含まれていないため、現在のブックマーク（${bookmarks.size}問）は変更しません。${qn}よろしいですか？`;if(!(await askConfirm(ghOn()?msg+'\n\nGitHub連携が有効なため、GitHub上のデータもこの内容で置き換えます。':msg)))return;history=valid;if(z.pref&&typeof z.pref==='object')pref={...pref,...prefNoQuota(z.pref)};if(q){pref.quotaDate=q.date;pref.quotaDateAt=Date.now()}if(hasBm)bookmarks=new Set(bm);localStorage.setItem(KEY,JSON.stringify(history));savePref();if(hasBm)localStorage.setItem(BOOK,JSON.stringify([...bookmarks]));ghRemoved.clear();backupPage();warn('学習記録を復元しました。',4000);if(ghOn()){const ok=await ghPush(true);warn(ok?'学習記録を復元し、GitHubにも保存しました。':'学習記録を復元しました。GitHubへの保存に失敗しました（下の「GitHub同期」を確認してください）。',ok?5000:0)}}catch{warn('バックアップJSONを復元できませんでした。ファイル形式を確認してください。')}finally{e.target.value=''}}
 function begin(qs,seconds,back=null,m='study',ret=null){if(!qs.length)return;session={qs,seconds,back,i:0,results:[],locked:false,mode:m,doneMs:0,ret};question()}
 function backTo(ret,focusId){if(ret==='achv')achievementPage(focusId);else if(ret==='bookmarks')bookmarksPage(focusId);else home()}
 function question(){route('quiz');const s=session,q=s.qs[s.i];s.locked=false;btn(N,'演習を終了',async()=>{const was=paused;if(!was)togglePause();if(await askConfirm(s.mode==='exam'?'模擬試験を終了しますか？終了すると結果は保存されません。':'演習を終了しますか？')){backTo(s.ret);return}if(!was&&paused&&s===session&&!s.locked)togglePause()});const p=card(), sticky=add(p,'div',undefined,'sticky-question'), head=add(sticky,'div',undefined,'row qhead'), top=add(head,'div',undefined,'row qtop'), tools=add(sticky,'div',undefined,'row spread qtools'), timebox=add(tools,'div',undefined,'row qtime');const bookBtn=btn(head,'',()=>{toggleBookmark(q.id);refreshNav();paintBook()},'qbook');function paintBook(){const on=bookmarks.has(q.id);bookBtn.textContent=on?'★':'☆';bookBtn.setAttribute('aria-pressed',String(on));bookBtn.setAttribute('aria-label',on?'ブックマーク済み（タップで解除）':'ブックマークに追加');bookBtn.title=on?'ブックマーク済み':'ブックマークに追加'}paintBook();add(top,'h2',`${s.i+1} / ${s.qs.length} 問`);add(top,'span',desc(q),'muted');const t=add(timebox,'div','残り時間'),pause=btn(timebox,'',()=>togglePause(),'pbtn');paintPause(false);const track=add(sticky,'div',undefined,'track');track.setAttribute('role','progressbar');track.setAttribute('aria-label','残り時間（秒）');track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax',s.seconds);const bar=add(track,'div',undefined,'bar');const announcement=add(p,'span','','sr');announcement.setAttribute('aria-live','polite');

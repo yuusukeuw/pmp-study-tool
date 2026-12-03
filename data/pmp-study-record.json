@@ -1,7 +1,7 @@
 {
   "format": "pmp-study-backup",
   "version": 4,
-  "exportedAt": "2026-12-03T10:35:44.526Z",
+  "exportedAt": "2026-12-03T10:36:54.949Z",
   "history": [
     {
       "q": "practice_test_1:113",
@@ -653,5 +653,7 @@
     "exam": "2027-03-08",
     "daily": 10
   },
-  "bookmarks": []
+  "bookmarks": [
+    "practice_test_1:69"
+  ]
 }

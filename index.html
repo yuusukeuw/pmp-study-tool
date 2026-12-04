@@ -538,6 +538,19 @@ html body.quizmode header .exam-chip{height:30px;padding:0 7px;font-size:11px}
 @keyframes cdGlow{0%{transform:scale(.7);opacity:.9}100%{transform:scale(1.15);opacity:.25}}
 @keyframes cdFade{0%{opacity:0}20%,80%{opacity:1}100%{opacity:0}}
 @media(prefers-reduced-motion:reduce){.cd-num{animation:cdFade .9s both}.cd-num.go{animation-duration:.6s}.cd-glow,.cd-fg{animation:none}.cd-fg{stroke-dashoffset:0}}
+
+/* ===== ページ遷移演出：スライド＋ブラー＋フェード（退場ゴースト／入場スタッガー／上部プログレスバー） ===== */
+@keyframes pgIn{from{opacity:0;transform:translate3d(calc(var(--dir,1)*28px),12px,0) scale(.985);filter:blur(8px)}to{opacity:1;transform:none;filter:blur(0)}}
+@keyframes pgInQ{from{opacity:0;transform:translate3d(calc(var(--dir,1)*20px),0,0)}to{opacity:1;transform:none}}
+@keyframes pgSoft{from{opacity:0;transform:translate3d(0,8px,0)}to{opacity:1;transform:none}}
+#view>.card{animation:pgIn .5s cubic-bezier(.16,1,.3,1) backwards}
+#view>.card:nth-child(2){animation-delay:.07s}
+#view>.card:nth-child(3){animation-delay:.14s}
+#view>.card:nth-child(n+4){animation-delay:.2s}
+.quizmode #view>.card{animation-name:pgInQ;animation-duration:.3s;animation-delay:0s}
+#view[data-nav=soft]>.card{animation-name:pgSoft;animation-duration:.28s;animation-delay:0s}
+.pg-bar{position:fixed;left:0;right:0;top:0;height:3px;z-index:300;transform-origin:left center;transform:scaleX(0);opacity:0;pointer-events:none;background:linear-gradient(90deg,#4F8EF7,#7B5CF0 60%,#FFD166);box-shadow:0 0 12px #7B5CF0aa}
+@media(prefers-reduced-motion:reduce){#view>.card{animation:none!important}.pg-bar{display:none}}
 </style></head><body><header><a class="logo" id="logo" href="#" role="button" aria-label="PMP学習ツール（トップページへ戻る）"><svg viewBox="0 0 32 32" aria-hidden="true" class="logo-svg"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4F8EF7"/><stop offset="1" stop-color="#7B5CF0"/></linearGradient></defs><rect x="2" y="2" width="28" height="28" rx="8" fill="url(#lg)"/><path d="M8.500 12.500 16 8.500l7.500 4-7.500 4z" fill="#fff"/><path d="M12 15.600v4.300c0 1.600 1.800 2.900 4 2.900s4-1.300 4-2.900v-4.300l-4 2.100z" fill="#fff" fill-opacity=".92"/><path d="M25 13.200v6" stroke="#FFD166" stroke-width="1.600" stroke-linecap="round"/><circle cx="25" cy="20.600" r="1.300" fill="#FFD166"/></svg><span class="logo-t"><small>PMP PRACTICE</small><h1>PMP学習ツール</h1></span></a><div class="row" id="nav"></div></header><main><div id="warning" class="notice" role="status" hidden></div><div id="view"></div></main><script>
 
 'use strict';
@@ -1145,6 +1158,37 @@ function repDraw(){
   for(let i=1;i<=new Date(y,m+1,0).getDate();i++){const key=ymd(new Date(y,m,i)),c=buckets.get(key)||0,b=btn(grid,String(i),()=>{rep={m:key.slice(0,7),d:key,tab:'list',f:'all'};calMonth=rep.m;repDraw()},c?'has':'');b.setAttribute('aria-label',`${jp(key)}、${c}問`);if(rep.m!=='all'&&rep.d===key)b.setAttribute('aria-current','true');if(c)add(b,'small',`${c}問`)}}
  drawCal();
 }
+// ---- ページ遷移演出 ----
+// route() で画面を切り替える際、旧画面を「ゴースト」として残してスライドアウトさせ、新画面はCSSでスライドインさせる。
+// 演出に失敗しても通常の描画は必ず行う（try/catch）。reduced-motion のときは何もしない。
+(function(){
+ let kind=null,dir=1,bar=null;
+ const _route=route;
+ route=function(p){const same=p!=='quiz'&&document.body.className===`page-${p}`;kind=same?'soft':'page';dir=p==='home'?-1:1;return _route.apply(this,arguments)};
+ const _rc=Element.prototype.replaceChildren.bind(V);
+ function ghostOut(page){
+  const r=V.getBoundingClientRect();if(r.width<2||r.height<2)return;
+  const g=V.cloneNode(false);g.removeAttribute('data-nav');g.setAttribute('aria-hidden','true');
+  Object.assign(g.style,{position:'fixed',left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',margin:'0',overflow:'hidden',pointerEvents:'none',zIndex:'40'});
+  g.append(...V.childNodes);
+  g.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'));
+  g.querySelectorAll(':scope > .card').forEach(c=>{c.style.animation='none'});
+  V.after(g);
+  const dx=page?-dir*24:0,done=()=>g.remove();
+  const a=g.animate([{opacity:1,transform:'none',filter:'blur(0px)'},{opacity:0,transform:`translate3d(${dx}px,${page?-4:-6}px,0) scale(${page?.985:1})`,filter:`blur(${page?6:0}px)`}],{duration:page?240:150,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'});
+  a.onfinish=done;a.oncancel=done;setTimeout(done,600)}
+ function sweep(){
+  if(!bar){bar=document.createElement('div');bar.className='pg-bar';bar.setAttribute('aria-hidden','true');document.body.append(bar)}
+  bar.animate([{transform:'scaleX(0)',opacity:1,offset:0},{transform:'scaleX(.72)',opacity:1,offset:.42},{transform:'scaleX(1)',opacity:1,offset:.72},{transform:'scaleX(1)',opacity:0,offset:1}],{duration:640,easing:'cubic-bezier(.22,1,.36,1)'})}
+ V.replaceChildren=function(...a){
+  const k=kind;kind=null;
+  try{
+   V.dataset.nav=k==='page'?'page':'soft';V.style.setProperty('--dir',String(dir));
+   if(!a.length&&V.firstChild&&!reduceMotion()){ghostOut(k==='page');if(k==='page'&&!inQuiz())sweep()}
+   else if(k==='page'&&!reduceMotion()&&!inQuiz())sweep();
+  }catch{}
+  return _rc(...a)};
+})();
 // ---- 起動 ----
 (function boot(){const c=readQCache();
  if(c){try{const conv={questions:c.questions,excluded:c.excluded||[]};if(!conv.questions.length)throw 0;setQuestions(conv,{source:'cache',hash:c.hash||'',at:c.at||0})}catch{try{localStorage.removeItem(QK)}catch{}}}

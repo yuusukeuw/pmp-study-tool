@@ -416,7 +416,7 @@ html.mx-stack table.mx:not(.mx-bm) thead th.q .sort-btn{padding-left:6px}
 .opt-box>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;padding:10px 12px;font-weight:700;font-size:calc(14px*var(--s,1));min-height:40px}
 .opt-box>summary::-webkit-details-marker{display:none}
 .opt-box>summary::before{content:"▸";display:inline-block;transition:transform .15s ease;color:var(--muted)}
-.opt-box[open]>summary::before{transform:rotate(90deg)}
+.opt-box[open]:not(.closing)>summary::before{transform:rotate(90deg)}
 .opt-body{padding:2px 12px 10px;display:grid;gap:8px}
 .opt-row{display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
 .opt-row:has(input:checked){background:var(--soft);border-color:var(--accent)}
@@ -578,7 +578,7 @@ button:not(.menu-toggle):not(.menu-item):active:not(:disabled){transform:scale(.
 .opt-box>summary{transition:background-color .2s;border-radius:12px;-webkit-tap-highlight-color:transparent}
 .opt-box>summary:active{background:var(--soft)}
 .opt-box>summary::before{transition:transform .3s var(--spring)}
-.opt-box[open]>.opt-body{animation:optIn .32s var(--spring)}
+.numroll{order:1;flex:1 1 auto;min-width:0;position:relative;display:flex}.numroll input[type=number]{width:100%}.numroll.on input[type=number]{color:transparent;-webkit-text-fill-color:transparent;caret-color:var(--ink)}.numroll .roll{position:absolute;left:1px;right:1px;top:1px;bottom:1px;overflow:hidden;pointer-events:none;border-radius:8px}.numroll .rn{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;will-change:transform}.numroll.auto .roll{opacity:.7}
 @keyframes optIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 .opt-row{align-items:center;transition:transform .22s var(--spring),background-color .22s,border-color .22s,box-shadow .3s}
 .opt-row:active:not(.is-off){transform:scale(.98);transition-duration:.08s}
@@ -1026,14 +1026,20 @@ function home(){session=null;route('home');const p=card();p.classList.add('home-
  const [,m]=field('モード','select');for(const [v,t] of [['study','学習モード'],['review','復習モード'],['exam','模擬試験モード']])m.add(new Option(t,v));m.value=mode;
  const [,set]=field('出題範囲','select');set.add(new Option('全セット','all'));for(const t of new Set(bank.map(q=>q.title)))set.add(new Option(t,t));set.value=lastSet;
  const [,count]=field('問題数','input');count.type='number';count.step=1;count.required=true;
- const sw=add(count.parentElement,'div',undefined,'stepper');sw.append(count);
+ const sw=add(count.parentElement,'div',undefined,'stepper'),nr=add(sw,'div',undefined,'numroll');nr.append(count);const roll=add(nr,'div',undefined,'roll');roll.setAttribute('aria-hidden','true');nr.classList.add('on');
  const stepBtn=(txt,label,d)=>{const b=btn(sw,txt,()=>{const mn=+count.min||1,mx=+count.max||0;if(count.readOnly||mx<1)return;const v=Math.round(+count.value);count.value=v?Math.min(mx,Math.max(mn,v+d)):mn;count.dispatchEvent(new Event('input'));try{navigator.vibrate&&navigator.vibrate(8)}catch{}},'step-btn');b.setAttribute('aria-label',label);return b};
  const minus=stepBtn('−','問題数を1つ減らす',-1),plus=stepBtn('＋','問題数を1つ増やす',1);
- const syncStep=()=>{const v=+count.value,mn=+count.min,mx=+count.max,off=count.readOnly||mx<1;minus.disabled=off||v<=mn;plus.disabled=off||v>=mx};
+ const syncStep=()=>{const v=+count.value,mn=+count.min,mx=+count.max,off=count.readOnly||mx<1;minus.disabled=off||v<=mn;plus.disabled=off||v>=mx;rollSet()};
+ /* 問題数の数値を、増減に合わせて上下にスクロールさせて表示する（入力欄の文字は透明にして重ねて表示） */
+ let rollCur=null,rollVal=NaN;const rollSet=()=>{const txt=count.value,v=txt===''?NaN:+txt;nr.classList.toggle('auto',count.readOnly);if(rollCur&&rollCur.dataset.t===txt)return;const old=rollCur,nxt=add(roll,'span',txt,'rn'),prev=rollVal;nxt.dataset.t=txt;rollCur=nxt;rollVal=v;if(!old||reduceMotion()||!isFinite(v)||!isFinite(prev)||v===prev){if(old)old.remove();return}const up=v>prev,D=280,E='cubic-bezier(.22,1,.36,1)',o=up?'-100%':'100%',n=up?'100%':'-100%';old.animate([{transform:'translateY(0)',opacity:1},{transform:`translateY(${o})`,opacity:0}],{duration:D,easing:E,fill:'forwards'}).onfinish=()=>old.remove();nxt.animate([{transform:`translateY(${n})`,opacity:0},{transform:'translateY(0)',opacity:1}],{duration:D,easing:E});setTimeout(()=>{if(old.isConnected)old.remove()},D+150)};
  const [timeLab,time]=field('1問の制限時間','select');for(const x of [30,60,70,90,120,180])time.add(new Option(`${x}秒`,x));time.value=lastLimit;
  const [exLab,exT]=field('模擬試験の全体の制限時間','select');for(const x of EXAM_MINS)exT.add(new Option(x===240?'240分（本番と同じ）':`${x}分`,x));exT.value=lastExamMin;
- const opt=add(f,'details',undefined,'opt-box');if(optUnanswered||optShuffle)opt.open=true;add(opt,'summary','オプション項目');
+ const opt=add(f,'details',undefined,'opt-box');if(optUnanswered||optShuffle)opt.open=true;const optSum=add(opt,'summary','オプション項目');
  const optBody=add(opt,'div',undefined,'opt-body');
+ /* <details>は開閉が一瞬で切り替わるため、高さ・透明度をアニメーションさせて開閉する */
+ let optWant=opt.open,optAnim=null;const optMeasure=()=>{const cs=getComputedStyle(optBody);let h=optBody.getBoundingClientRect().height;if(cs.boxSizing!=='border-box')h-=parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom);return{h:Math.max(0,h),pt:cs.paddingTop,pb:cs.paddingBottom,o:cs.opacity}};
+ function optSet(open,anim){if(open===optWant&&!optAnim)return;optWant=open;const from=optAnim?optMeasure():null;if(optAnim){const a0=optAnim;optAnim=null;a0.cancel()}optBody.style.overflow='';opt.classList.toggle('closing',!open);if(open)opt.open=true;if(anim===false||reduceMotion()){opt.open=open;opt.classList.remove('closing');return}const nat=optMeasure(),full={height:nat.h+'px',paddingTop:nat.pt,paddingBottom:nat.pb,opacity:1,transform:'translateY(0)'},zero={height:'0px',paddingTop:'0px',paddingBottom:'0px',opacity:0,transform:'translateY(-6px)'},start=from?{height:from.h+'px',paddingTop:from.pt,paddingBottom:from.pb,opacity:from.o,transform:'translateY(0)'}:(open?zero:full);optBody.style.overflow='hidden';const a=optAnim=optBody.animate([start,open?full:zero],{duration:open?340:260,easing:open?'cubic-bezier(.22,1,.36,1)':'cubic-bezier(.4,0,.2,1)',fill:'forwards'});a.onfinish=()=>{if(optAnim!==a)return;optAnim=null;optBody.style.overflow='';a.cancel();if(!open)opt.open=false;opt.classList.remove('closing')}}
+ optSum.addEventListener('click',e=>{e.preventDefault();optSet(!optWant)});
  const mkChk=(txt,hint,on)=>{const lab=add(optBody,'label',undefined,'opt-row'),c=add(lab,'input');c.type='checkbox';c.checked=on;const t=add(lab,'span',undefined,'opt-t');add(t,'span',txt,'opt-l');add(t,'small',hint,'opt-h');return c};
  const cUn=mkChk('未回答を出題','今まで一度も回答したことのない問題だけを出題します。チェックしないと、回答済みの問題も含めて出題します。',optUnanswered),
        cSh=mkChk('選択肢を並び替える','選択肢の表示順をランダムにします。記号（A・Bなど）や採点、履歴は変わりません。',optShuffle);
@@ -1044,7 +1050,7 @@ function home(){session=null;route('home');const p=card();p.classList.add('home-
   else{count.min=n?1:0;count.max=n;count.value=n?Math.min(lastCount,n):0;if(md==='review'){intro.textContent='これまでに間違えた問題（最新の回答が不正解または時間切れ）だけを出題します。1問ごとに解説を表示し、結果は学習履歴に保存されます。';available.textContent=n?`この範囲の復習対象は ${n}問。1〜${n}問を指定できます。`:'この範囲に復習対象の問題はありません。学習モードで問題を解くと、間違えた問題がここに溜まります。'}
   else{intro.textContent=`${bank.length}問から出題します。1問ごとに解説を表示し、結果は学習履歴に保存されます。`;available.textContent=un?(n?`この範囲の未回答は ${n}問。1〜${n}問を指定できます。`:'この範囲の問題には、すべて回答済みです。「未回答を出題」のチェックを外すと出題できます。'):`この範囲は ${n}問。1〜${n}問を指定できます。`}}
   startBtn.disabled=n===0;syncStep()}
- m.addEventListener('change',()=>{mode=m.value;refresh()});set.addEventListener('change',()=>{lastSet=set.value;refresh()});cUn.addEventListener('change',()=>{optUnanswered=cUn.checked;saveOpts();refresh()});cSh.addEventListener('change',()=>{optShuffle=cSh.checked;saveOpts()});optsRefresh=()=>{if(!cUn.isConnected)return;cUn.checked=optUnanswered;cSh.checked=optShuffle;if(optUnanswered||optShuffle)opt.open=true;refresh()};count.addEventListener('input',()=>{if(m.value!=='exam'&&+count.value>0)lastCount=Math.round(+count.value);syncStep()});refresh();
+ m.addEventListener('change',()=>{mode=m.value;refresh()});set.addEventListener('change',()=>{lastSet=set.value;refresh()});cUn.addEventListener('change',()=>{optUnanswered=cUn.checked;saveOpts();refresh()});cSh.addEventListener('change',()=>{optShuffle=cSh.checked;saveOpts()});optsRefresh=()=>{if(!cUn.isConnected)return;cUn.checked=optUnanswered;cSh.checked=optShuffle;if(optUnanswered||optShuffle)optSet(true,false);refresh()};count.addEventListener('input',()=>{if(m.value!=='exam'&&+count.value>0)lastCount=Math.round(+count.value);syncStep()});refresh();
  f.addEventListener('submit',e=>{e.preventDefault();if(!f.reportValidity())return;mode=m.value;lastSet=set.value;const a=pool().slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
   const mt=m.options[m.selectedIndex].text,o={shuffle:cSh.checked},md=mode;
   if(md==='exam'){lastExamMin=+exT.value;const qs=a.slice(0,Math.min(EXAM_Q,a.length)),sec=lastExamMin*60;countdown(()=>begin(qs,sec,null,md,null,o),`${mt}・${qs.length}問`)}else{lastLimit=+time.value;lastCount=Math.round(+count.value);const qs=a.slice(0,lastCount),sec=lastLimit;countdown(()=>begin(qs,sec,null,md,null,o),`${mt}・${qs.length}問`)}})}

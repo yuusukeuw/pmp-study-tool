@@ -1,7 +1,7 @@
 {
   "format": "pmp-study-backup",
-  "version": 5,
-  "exportedAt": "2026-12-04T07:53:18.128Z",
+  "version": 6,
+  "exportedAt": "2026-12-04T09:01:58.966Z",
   "history": [
     {
       "q": "practice_test_1:113",
@@ -675,6 +675,23 @@
   },
   "quotaDate": "2027-01-22",
   "quotaDateAt": 1796341202610,
+  "settings": {
+    "options": {
+      "v": {
+        "unanswered": false,
+        "shuffle": false
+      },
+      "at": 0
+    },
+    "aiTemplate": {
+      "v": "",
+      "at": 0
+    },
+    "examDate": {
+      "v": "2027-03-08",
+      "at": 1796374917446
+    }
+  },
   "bookmarks": [
     "practice_test_1:69"
   ]

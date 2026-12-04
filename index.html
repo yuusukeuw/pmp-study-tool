@@ -551,6 +551,59 @@ html body.quizmode header .exam-chip{height:30px;padding:0 7px;font-size:11px}
 #view[data-nav=soft]>.card{animation-name:pgSoft;animation-duration:.28s;animation-delay:0s}
 .pg-bar{position:fixed;left:0;right:0;top:0;height:3px;z-index:300;transform-origin:left center;transform:scaleX(0);opacity:0;pointer-events:none;background:linear-gradient(90deg,#4F8EF7,#7B5CF0 60%,#FFD166);box-shadow:0 0 12px #7B5CF0aa}
 @media(prefers-reduced-motion:reduce){#view>.card{animation:none!important}.pg-bar{display:none}}
+
+/* ===== タップ操作のモダンUI（押し込み・リップル・スプリング） ===== */
+:root{--spring:cubic-bezier(.34,1.56,.64,1)}
+button:not(.menu-toggle){transition:transform .22s var(--spring),background-color .2s,border-color .2s,box-shadow .25s}
+button:not(.menu-toggle):not(.menu-item):active:not(:disabled){transform:scale(.97);transition-duration:.08s}
+.card>form>button.start-btn:active:not(:disabled),#view>.card.home-card .start-btn:active:not(:disabled){transform:scale(.985)}
+@media(hover:hover){button.primary:hover:not(:disabled){box-shadow:0 6px 18px -6px var(--accent)}}
+.hdr-btn,.theme-toggle,.fp-step,.fp-reset,button.primary,.choice,.opt-row{position:relative;overflow:hidden;-webkit-tap-highlight-color:transparent}
+.rip{position:absolute;border-radius:50%;pointer-events:none;background:currentColor;opacity:.22;transform:scale(0);animation:rip .55s ease-out forwards}
+.choice .rip,.opt-row .rip{background:var(--accent);opacity:.32}
+@keyframes rip{to{transform:scale(1);opacity:0}}
+
+/* 問題の選択肢 */
+.choice{padding-right:34px!important;transition:transform .22s var(--spring),background-color .22s,border-color .22s,box-shadow .3s}
+@media(hover:hover){.choice:not(:has(input:disabled)):hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--paper))}}
+.choice:active:not(:has(input:disabled)){transform:scale(.975);transition-duration:.08s}
+.choice:has(input:checked){background:color-mix(in srgb,var(--accent) 20%,var(--paper));border-color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent),0 4px 14px -8px var(--accent);animation:choicePick .4s var(--spring)}
+@keyframes choicePick{0%{transform:scale(.965)}55%{transform:scale(1.014)}100%{transform:scale(1)}}
+.choice::before{content:"";position:absolute;left:0;top:50%;width:4px;height:0;border-radius:0 4px 4px 0;background:var(--accent);transform:translateY(-50%);transition:height .3s var(--spring)}
+.choice:has(input:checked)::before{height:62%}
+.choice::after{content:"";position:absolute;right:10px;top:50%;width:19px;height:19px;margin-top:-9.5px;border-radius:50%;background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.6 8.6l3 3 5.8-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat;transform:scale(0) rotate(-40deg);opacity:0;transition:transform .35s var(--spring),opacity .15s}
+.choice:has(input:checked)::after{transform:scale(1) rotate(0);opacity:1}
+
+/* オプション項目：スイッチ化 */
+.opt-box>summary{transition:background-color .2s;border-radius:12px;-webkit-tap-highlight-color:transparent}
+.opt-box>summary:active{background:var(--soft)}
+.opt-box>summary::before{transition:transform .3s var(--spring)}
+.opt-box[open]>.opt-body{animation:optIn .32s var(--spring)}
+@keyframes optIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.opt-row{align-items:center;transition:transform .22s var(--spring),background-color .22s,border-color .22s,box-shadow .3s}
+.opt-row:active:not(.is-off){transform:scale(.98);transition-duration:.08s}
+.opt-row:has(input:checked){background:color-mix(in srgb,var(--accent) 16%,var(--paper));box-shadow:0 4px 14px -9px var(--accent)}
+.opt-row input[type=checkbox]{order:2;margin:0 0 0 auto;-webkit-appearance:none;appearance:none;position:relative;flex:none;width:44px;height:26px;border-radius:99px;background:var(--line);transition:background-color .25s;cursor:inherit}
+.opt-row input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0005;transition:transform .35s var(--spring),width .2s}
+.opt-row input[type=checkbox]:checked{background:var(--accent)}
+.opt-row input[type=checkbox]:checked::after{transform:translateX(18px)}
+.opt-row:active:not(.is-off) input[type=checkbox]::after{width:25px}
+.opt-row:active:not(.is-off) input[type=checkbox]:checked::after{transform:translateX(13px)}
+
+/* 文字サイズ変更 */
+.fs-bump{animation:fsBump .3s ease-out}
+@keyframes fsBump{from{opacity:.55;transform:scale(.988)}to{opacity:1;transform:none}}
+.fp-row input.pop{animation:numPop .32s var(--spring)}
+@keyframes numPop{40%{transform:scale(1.2);color:var(--accent)}}
+#fsToast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:1000;padding:9px 18px;border-radius:999px;background:color-mix(in srgb,var(--paper) 70%,transparent);color:var(--ink);border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);-webkit-backdrop-filter:blur(14px) saturate(1.6);backdrop-filter:blur(14px) saturate(1.6);box-shadow:0 8px 28px #0005;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;opacity:0;transform:translate(-50%,16px) scale(.92);transition:opacity .2s,transform .35s var(--spring)}
+#fsToast.on{opacity:1;transform:translate(-50%,0) scale(1)}
+
+/* ポップオーバー／メニューの開閉 */
+.menu-panel:not([hidden]){transform-origin:top right;animation:panelIn .26s var(--spring)}
+@keyframes panelIn{from{opacity:0;transform:translateY(-8px) scale(.94)}to{opacity:1;transform:none}}
+.menu-panel .menu-item[aria-current=page]{box-shadow:inset 0 0 0 1.5px var(--accent),0 4px 14px -8px var(--accent)}
+
+@media (prefers-reduced-motion:reduce){.choice,.choice::before,.choice::after,.opt-row,.opt-body,.fs-bump,.fp-row input.pop,.menu-panel,#fsToast{animation:none!important;transition:none!important}.rip{display:none}}
 </style></head><body><header><a class="logo" id="logo" href="#" role="button" aria-label="PMP学習ツール（トップページへ戻る）"><svg viewBox="0 0 32 32" aria-hidden="true" class="logo-svg"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4F8EF7"/><stop offset="1" stop-color="#7B5CF0"/></linearGradient></defs><rect x="2" y="2" width="28" height="28" rx="8" fill="url(#lg)"/><path d="M8.500 12.500 16 8.500l7.500 4-7.500 4z" fill="#fff"/><path d="M12 15.600v4.300c0 1.600 1.800 2.900 4 2.900s4-1.300 4-2.900v-4.300l-4 2.100z" fill="#fff" fill-opacity=".92"/><path d="M25 13.200v6" stroke="#FFD166" stroke-width="1.600" stroke-linecap="round"/><circle cx="25" cy="20.600" r="1.300" fill="#FFD166"/></svg><span class="logo-t"><small>PMP PRACTICE</small><h1>PMP学習ツール</h1></span></a><div class="row" id="nav"></div></header><main><div id="warning" class="notice" role="status" hidden></div><div id="view"></div></main><script>
 
 'use strict';
@@ -1065,7 +1118,7 @@ function detail(p,r){const q=byId.get(r.q);const act=add(p,'div',undefined,'row 
 function feedback(r){V.replaceChildren();const p=card();add(p,'h2',labels[r.status],colors[r.status]);add(p,'p',`${desc(byId.get(r.q))} ｜ ${session.i+1} / ${session.qs.length}問`,'muted');detail(p,r);const last=session.i+1===session.qs.length,ret=last?session.ret:null;btn(p,ret?(ret==='achv'?'達成度に戻る':'ブックマークに戻る'):(last?'今回の結果を見る':'次の問題へ'),()=>{if(ret){backTo(ret,r.q);return}if(++session.i===session.qs.length)summary();else question()},'primary');focusTitle()}
 function review(rows,back){const p=card();add(p,'h2','回答一覧');const wrong=[...new Set(rows.filter(r=>r.status!=='ok').map(r=>r.q))];const actions=add(p,'div',undefined,'row');if(wrong.length)btn(actions,`不正解・時間切れを解き直す（${wrong.length}問）`,()=>begin(wrong.map(id=>byId.get(id)).filter(Boolean),lastLimit,back),'primary');const label=add(actions,'label','表示： '), sel=add(label,'select');for(const [v,t] of Object.entries({all:'すべて',ok:'正解',ng:'不正解',timeout:'時間切れ'}))sel.add(new Option(t,v));sel.value=filter;const list=add(p,'div');function render(){list.replaceChildren();const shown=rows.filter(r=>filter==='all'||r.status===filter);if(!shown.length)add(list,'p','該当する回答はありません。','muted');for(const r of shown){const q=byId.get(r.q), d=add(list,'details',undefined,'item');add(d,'summary',`${labels[r.status]} ｜ ${desc(q)} ｜ ${new Date(r.at).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})} ｜ ${q.prompt.slice(0,42)}…`,colors[r.status]);d.addEventListener('toggle',()=>{if(!d.open||d.children.length>1)return;const b=add(d,'div');detail(b,r);if(r.status!=='ok')btn(b,'この問題を解き直す',()=>begin([q],lastLimit,back))});}}sel.addEventListener('change',()=>{filter=sel.value;render()});render()}
 function summary(){const s=session,exam=s.mode==='exam';route('summary');const p=card();add(p,'h2',exam?'模擬試験の結果':'今回の結果');metrics(p,s.results);if(exam){add(p,'p',`所要時間：${fmtHMS(Math.min(s.doneMs,s.seconds*1000)/1000)} ／ 制限時間：${fmtHMS(s.seconds)}`,'muted');add(p,'p','※模擬試験の結果は学習履歴に保存されません。','muted');btn(p,'トップへ戻る',()=>home())}else btn(p,'学習履歴を開く',()=>calendar(s.back||s.results.at(-1)?.day||dateKey()));filter='all';review(s.results.slice(),s.back||s.results.at(-1)?.day||dateKey());focusTitle()}
-let fontSync=()=>{};function setFontSize(n,save=true){questionFont=Math.max(8,Math.min(24,Math.round(Number(n))||13));document.documentElement.style.setProperty('--s',String(questionFont/13));fontSync();syncStack();if(save){try{localStorage.setItem('pmp.study.questionFont',questionFont)}catch{warn('文字サイズを保存できませんでした。')}}}
+let fontSync=()=>{};function setFontSize(n,save=true){questionFont=Math.max(8,Math.min(24,Math.round(Number(n))||13));document.documentElement.style.setProperty('--s',String(questionFont/13));fontSync();syncStack();if(save&&typeof fsFx==='function')fsFx(questionFont);if(save){try{localStorage.setItem('pmp.study.questionFont',questionFont)}catch{warn('文字サイズを保存できませんでした。')}}}
 function syncStack(){document.documentElement.classList.toggle('mx-stack',matchMedia('(max-width:480px)').matches&&(questionFont>=18||innerWidth<=340));document.documentElement.classList.toggle('fs-big',questionFont>=20)}
 addEventListener('resize',syncStack);
 setFontSize(questionFont,false);
@@ -1215,4 +1268,28 @@ async function importQuestionsFile(file){try{const text=await file.text();let sr
 if(ghOn())ghPull(false).then(r=>{if(r&&r.ok&&document.body.className==='page-home')quotaRefresh();if(r&&r.ok&&(r.added||r.addedBm)){const pg=document.body.className;if(/page-(history|achv|bookmarks|backup)/.test(pg)||pg==='page-home'){/* 画面は現在の記録で再描画 */}}});
 window.addEventListener('online',()=>{if(ghOn()&&(ghSt.dirty||ghSt.state==='offline'))ghQueue()});
 window.addEventListener('pagehide',()=>{if(ghOn()&&gh.auto&&ghSt.dirty&&!ghSt.busy){try{ghPush(false)}catch{}}});
+</script><script>
+/* タップ演出：リップル／触覚／文字サイズ変更フィードバック */
+(function(){
+const S='.choice,.opt-row,.fp-step,.fp-reset,.hdr-btn,.theme-toggle,button.primary';
+document.addEventListener('pointerdown',function(e){
+ const t=e.target.closest&&e.target.closest(S);
+ if(!t||t.disabled||t.classList.contains('is-off')||t.querySelector('input:disabled'))return;
+ const r=t.getBoundingClientRect(),d=Math.max(r.width,r.height)*2.2,s=document.createElement('span');
+ s.className='rip';s.style.cssText='width:'+d+'px;height:'+d+'px;left:'+(e.clientX-r.left-d/2)+'px;top:'+(e.clientY-r.top-d/2)+'px';
+ t.appendChild(s);setTimeout(function(){s.remove()},600);
+},{passive:true});
+document.addEventListener('click',function(e){
+ if(e.target.closest&&e.target.closest(S)){try{navigator.vibrate&&navigator.vibrate(6)}catch(_){}}
+},true);
+window.fsFx=function(px){
+ const v=document.getElementById('view');
+ if(v){v.classList.remove('fs-bump');void v.offsetWidth;v.classList.add('fs-bump')}
+ const i=document.querySelector('.fp-row input');
+ if(i){i.classList.remove('pop');void i.offsetWidth;i.classList.add('pop')}
+ let t=document.getElementById('fsToast');
+ if(!t){t=document.createElement('div');t.id='fsToast';t.setAttribute('role','status');document.body.appendChild(t)}
+ t.textContent='文字サイズ '+px+'px';t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('on')},1000);
+};
+})();
 </script></body></html>

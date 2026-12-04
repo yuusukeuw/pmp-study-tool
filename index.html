@@ -512,12 +512,13 @@ html body.quizmode header .exam-chip{height:30px;padding:0 7px;font-size:11px}
 
 'use strict';
 /* ===================== 問題データ層 =====================
-   問題は HTML に含めず、外部の JSON（既定: pmp_json.json）から読み込む。
+   問題は HTML に含めず、外部の JSON（既定: data/pmp_question_data.json）から読み込む。
    取得元（優先順）: ① このページと同じ場所の相対パス（GitHub Pages 等） ② GitHub API（設定済みのとき・非公開リポジトリ対応）
    取得した JSON は localStorage にキャッシュし、次回以降は即座に表示（オフラインでも動作）。
    JSON の形式: { sets:[{ set_id, title, items:[{ question_number, prompt, choices:[{key,text,is_correct}],
                   explanation:{hitachi_ac,pmi,raw,pdf_pages}, is_deleted_by_pmi, domain }] }] }  */
-const QK='pmp.study.questions.v1',QCFG='pmp.study.questions.cfg.v1',Q_DEF={path:'pmp_json.json',repoPath:'pmp_json.json',interval:60};
+const QK='pmp.study.questions.v1',QCFG='pmp.study.questions.cfg.v1',Q_DEF={path:'data/pmp_question_data.json',repoPath:'data/pmp_question_data.json',interval:60};
+const qBase=p=>String(p).split('?')[0].split('/').pop()||String(p);  // 表示用: パスの末尾（ファイル名）
 const DOM_KEYS=['people','process','business'];
 // JSON → 内部形式。出題できない問題は除外し、理由を記録する（アプリ内に問題IDをハードコードしない）
 function convertQuestions(src){const out=[],excluded=[],seen=new Set();
@@ -948,10 +949,10 @@ function qCard(p){const c=add(p,'section',undefined,'gh-sec q-sec');add(c,'h2','
   dot.className='gh-dot '+m[0];tx.textContent=m[1]+(qUp.state==='ok'&&qUp.lastCheck?`（${fmt(qUp.lastCheck)}確認）`:'');
   info.textContent=`現在の問題：${bank.length}問（取得元：${srcName[qMeta.source]||qMeta.source}）${qMeta.excluded.length?` ｜ 出題対象外 ${qMeta.excluded.length}件`:''}${qMeta.unclassified?` ｜ ドメイン未設定 ${qMeta.unclassified}問（プロセスとして扱います）`:''}`};
  qUpPaint();
- add(c,'p',`問題はHTMLに含まれず、「${qCfg.path}」（このページと同じ場所）から読み込みます。GitHub同期を設定している場合は、GitHub上の「${qCfg.repoPath}」も取得元になります。問題を追加・修正するには、このJSONファイルを編集してリポジトリに反映してください。`,'muted');
+ add(c,'p',`問題はHTMLに含まれず、「${qCfg.path}」（このページからの相対パス）から読み込みます。GitHub同期を設定している場合は、GitHub上の「${qCfg.repoPath}」も取得元になります。問題を追加・修正するには、このJSONファイルを編集してリポジトリに反映してください。`,'muted');
  const form=add(c,'form',undefined,'gh-form q-form');form.autocomplete='off';
  const mk=(label,val,ph,max)=>{const l=add(form,'label',label),i=add(l,'input');i.type='text';i.value=val;i.placeholder=ph;i.autocomplete='off';i.autocapitalize='off';i.spellcheck=false;return i};
- const iPath=mk('問題データの場所（このページからの相対パス／URL）',qCfg.path,'pmp_json.json'),iRepo=mk('GitHub上のパス（GitHub同期の設定を使用）',qCfg.repoPath,'pmp_json.json');
+ const iPath=mk('問題データの場所（このページからの相対パス／URL）',qCfg.path,Q_DEF.path),iRepo=mk('GitHub上のパス（GitHub同期の設定を使用）',qCfg.repoPath,Q_DEF.repoPath);
  const lI=add(form,'label','自動で確認する間隔'),sI=add(lI,'select');for(const [v,t] of [[0,'自動で確認しない'],[15,'15分ごと'],[30,'30分ごと'],[60,'1時間ごと（初期値）'],[180,'3時間ごと'],[360,'6時間ごと'],[1440,'1日ごと']])sI.add(new Option(t,v));if(![0,15,30,60,180,360,1440].includes(qCfg.interval))sI.add(new Option(`${qCfg.interval}分ごと`,qCfg.interval));sI.value=String(qCfg.interval);
  add(form,'p','起動時と、画面に戻ったとき（前回の確認から間隔が過ぎている場合）にも確認します。演習中は更新を保留し、演習を終えてから反映します。','muted');
  const act=add(form,'div',undefined,'row gh-act');
@@ -1107,12 +1108,12 @@ function repDraw(){
  refreshQuestions(false).then(r=>{if(!bank.length)bootEmpty(r&&r.err?'error':'loading',r&&r.err)});})();
 // 問題データが1問も無い（初回かつ取得失敗）ときの案内画面。履歴・設定には一切触れない
 function bootEmpty(kind,err){route('home');const p=card();p.classList.add('home-card','q-empty');
- if(kind==='loading'){add(p,'h2','問題データを読み込み中…');add(p,'p','最初の起動では、問題データ（pmp_json.json）をネットワークから取得します。','muted');return}
+ if(kind==='loading'){add(p,'h2','問題データを読み込み中…');add(p,'p','最初の起動では、問題データ（'+qCfg.path+'）をネットワークから取得します。','muted');return}
  const isFile=location.protocol==='file:';
  add(p,'h2','問題データを読み込めません');add(p,'p',(err&&err.message)||'問題データを取得できませんでした。');
- if(isFile){const b=add(p,'div',undefined,'q-how');add(b,'p','このファイルをブラウザーで直接開いているため（file://）、問題データ（pmp_json.json）を自動では取得できません。','q-how-t');
-  const ol=add(b,'ol');for(const t of ['下の「JSONファイルを選んで読み込む」を押し、pmp_json.json を選んでください（この端末に保存され、次回からは自動で読み込まれます）。','GitHub Pages などのWebサイトとして公開して開くと、自動で取得・更新されます。'])add(ol,'li',t)}
- else add(p,'p','原因の例：このページと同じ場所に pmp_json.json が置かれていない／ネットワークに接続できない／JSONの書式が正しくない。','muted');
+ if(isFile){const b=add(p,'div',undefined,'q-how');add(b,'p','このファイルをブラウザーで直接開いているため（file://）、問題データ（'+qCfg.path+'）を自動では取得できません。','q-how-t');
+  const ol=add(b,'ol');for(const t of ['下の「JSONファイルを選んで読み込む」を押し、'+qBase(qCfg.path)+' を選んでください（この端末に保存され、次回からは自動で読み込まれます）。','GitHub Pages などのWebサイトとして公開して開くと、自動で取得・更新されます。'])add(ol,'li',t)}
+ else add(p,'p','原因の例：このページからの相対パス「'+qCfg.path+'」にファイルが置かれていない／ネットワークに接続できない／JSONの書式が正しくない。','muted');
  add(p,'p','あなたの学習履歴・ブックマーク・設定は、この端末に残っています。問題データが取得できれば、そのまま続きから使えます。','muted');
  const r=add(p,'div',undefined,'row');btn(r,'再読み込みする',async()=>{const x=await refreshQuestions(true);if(x.ok&&bank.length)home();else bootEmpty('error',x.err)},'primary');
  btn(r,'JSONファイルを選んで読み込む',()=>{const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=async()=>{const f=i.files&&i.files[0];if(!f)return;await importQuestionsFile(f)};i.click()});

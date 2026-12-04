@@ -1,7 +1,7 @@
 {
   "format": "pmp-study-backup",
   "version": 6,
-  "exportedAt": "2026-12-04T12:19:18.324Z",
+  "exportedAt": "2026-12-04T12:23:13.296Z",
   "history": [
     {
       "q": "practice_test_1:113",
@@ -408,6 +408,16 @@
         "2"
       ],
       "status": "ng"
+    },
+    {
+      "q": "practice_test_5:6",
+      "day": "2026-12-04",
+      "at": 1796386991261,
+      "ms": 62781,
+      "selected": [
+        "C"
+      ],
+      "status": "ng"
     }
   ],
   "stats": {
@@ -809,6 +819,16 @@
       "wrong": 1,
       "streak": 1,
       "lastAt": 1796386756467,
+      "lastStatus": "ng"
+    },
+    "practice_test_5:6": {
+      "n": 1,
+      "k": 0,
+      "ng": 1,
+      "timeout": 0,
+      "wrong": 1,
+      "streak": 1,
+      "lastAt": 1796386991261,
       "lastStatus": "ng"
     }
   },
